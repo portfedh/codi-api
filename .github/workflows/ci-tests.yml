@@ -1,11 +1,10 @@
 ---
-# This workflow runs tests on every push and pull request
+# This workflow runs tests on pull requests, and before every deploy
 name: CI Tests
 
 # When to run this workflow
 on:
-  push:
-    branches: [ main ]  # Run on pushes to main branch
+  workflow_call:  # Pushes to main run these tests from the deploy workflow
   pull_request:
     branches: [ main ]  # Run on PRs targeting main branch
 
