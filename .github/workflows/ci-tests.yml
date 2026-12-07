@@ -19,8 +19,8 @@ jobs:
 
     strategy:
       matrix:
-        # Test on multiple Node.js versions for compatibility
-        node-version: [18.x, 20.x]
+        # Jest needs Node 24.9+ to require() ES modules (used by sanitize-html)
+        node-version: [24.x]
 
     steps:
       # Step 1: Check out the code from the repository
@@ -59,17 +59,17 @@ jobs:
       - name: Run tests
         run: npm test
 
-      # Step 7: Upload coverage reports (only for Node 20.x to avoid duplicates)
+      # Step 7: Upload coverage reports (only for Node 24.x to avoid duplicates)
       - name: Upload coverage reports
-        if: matrix.node-version == '20.x'
+        if: matrix.node-version == '24.x'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage/
           retention-days: 30
 
-      # Step 8: Run security audit (only for Node 20.x to avoid duplicates)
+      # Step 8: Run security audit (only for Node 24.x to avoid duplicates)
       - name: Security audit
-        if: matrix.node-version == '20.x'
+        if: matrix.node-version == '24.x'
         run: npm audit --audit-level=moderate
         continue-on-error: true  # Don't fail the build on audit warnings
