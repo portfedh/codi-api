@@ -30,7 +30,7 @@
     "express-rate-limit": "^8.7.5",
     "express-validator": "^7.3.2",
     "glob": "^15.0.0",
-    "helmet": "^8.3.0",
+    "helmet": "^9.0.0",
     "lru-cache": "^11.5.4",
     "moment": "^2.31.0",
     "moment-timezone": "^0.6.6",
