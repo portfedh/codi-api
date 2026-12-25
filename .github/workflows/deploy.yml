@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
 
+# Never run two deploys at the same time
+concurrency:
+  group: deploy-production
+
 permissions: {}
 
 jobs:
@@ -22,9 +26,40 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: root
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 20m  # Installing takes ~3 min, and a rollback installs again
           script: |
+            set -e  # Stop at the first error instead of restarting old code
             cd /root/codi-api
-            git pull origin main
-            npm install
-            pm2 restart codi-api
-            echo "Deployment successful!"
+
+            # Check Node before touching anything
+            echo "Node $(node -v), npm $(npm -v)"
+            node -e 'const [a, b] = process.versions.node.split(".").map(Number); if (a < 22 || (a === 22 && b < 12)) { console.error("Node 22.12 or later is required"); process.exit(1); }'
+
+            # Back up any local edits, then discard only the lockfile ones.
+            # "npm install" used to rewrite it here, which blocked every pull
+            PREVIOUS=$(git rev-parse HEAD)
+            git status --short --untracked-files=no
+            git diff > /root/codi-api-local-changes.patch
+            git checkout -- package-lock.json
+
+            # Install exactly what the lockfile says, restart, and wait for the API
+            release() {
+              npm ci || return 1
+              pm2 restart codi-api || return 1
+              for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                sleep 5
+                if curl -fsS -m 10 https://api.bite-size.mx/v2/health; then echo; return 0; fi
+              done
+              return 1
+            }
+
+            git pull --ff-only origin main
+            if release; then
+              echo "Deployment successful! Running $(git rev-parse --short HEAD)"
+            else
+              echo "Deployment failed, rolling back to $PREVIOUS"
+              pm2 logs codi-api --lines 40 --nostream || true
+              git reset --keep "$PREVIOUS"
+              release && echo "Rolled back"
+              exit 1
+            fi
