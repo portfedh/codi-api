@@ -31,9 +31,20 @@ jobs:
             set -e  # Stop at the first error instead of restarting old code
             cd /root/codi-api
 
-            # Check Node before touching anything
-            echo "Node $(node -v), npm $(npm -v)"
-            node -e 'const [a, b] = process.versions.node.split(".").map(Number); if (a < 22 || (a === 22 && b < 12)) { console.error("Node 22.12 or later is required"); process.exit(1); }'
+            # The server's own Node is too old, so this API uses its own copy.
+            # To upgrade, change the version and its checksum, both listed at
+            # https://nodejs.org/dist/<version>/SHASUMS256.txt
+            NODE_NAME=node-v24.24.0-linux-x64
+            NODE_SHA=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+            if [ ! -x "/opt/$NODE_NAME/bin/node" ]; then
+              curl -fsSL -o /tmp/node.tar.gz "https://nodejs.org/dist/v24.24.0/$NODE_NAME.tar.gz"
+              echo "$NODE_SHA  /tmp/node.tar.gz" | sha256sum -c -
+              tar -xzf /tmp/node.tar.gz -C /opt
+              rm /tmp/node.tar.gz
+            fi
+            SYSTEM_PATH=$PATH
+            export PATH="/opt/$NODE_NAME/bin:$PATH"
+            echo "Server Node: $(PATH=$SYSTEM_PATH node -v), API Node: $(node -v)"
 
             # Back up any local edits, then discard only the lockfile ones.
             # "npm install" used to rewrite it here, which blocked every pull
@@ -45,7 +56,7 @@ jobs:
             # Install exactly what the lockfile says, restart, and wait for the API
             release() {
               npm ci || return 1
-              pm2 restart codi-api || return 1
+              pm2 restart codi-api --update-env || return 1  # Picks up the Node in PATH
               for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
                 sleep 5
                 if curl -fsS -m 10 https://api.bite-size.mx/v2/health; then echo; return 0; fi
@@ -55,11 +66,13 @@ jobs:
 
             git pull --ff-only origin main
             if release; then
+              pm2 save  # Keep this Node version after a server reboot
               echo "Deployment successful! Running $(git rev-parse --short HEAD)"
             else
               echo "Deployment failed, rolling back to $PREVIOUS"
               pm2 logs codi-api --lines 40 --nostream || true
               git reset --keep "$PREVIOUS"
+              export PATH=$SYSTEM_PATH  # The old version ran on the server's Node
               release && echo "Rolled back"
               exit 1
             fi
