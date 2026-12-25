@@ -22,7 +22,7 @@
   },
   "homepage": "https://github.com/portfedh/codi-api#readme",
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "axios": "^1.22.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -31,7 +31,7 @@
     "express-validator": "^7.3.2",
     "glob": "^15.0.6",
     "helmet": "^9.0.0",
-    "lru-cache": "^11.6.0",
+    "lru-cache": "^11.6.6",
     "moment": "^2.31.0",
     "moment-timezone": "^0.6.6",
     "morgan": "^1.12.1",
@@ -39,7 +39,7 @@
     "node-forge": "^1.4.5",
     "qrcode": "^1.5.4",
     "rotating-file-stream": "^4.0.0",
-    "sanitize-html": "^2.18.2",
+    "sanitize-html": "^2.19.0",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "tslib": "^2.9.1"
