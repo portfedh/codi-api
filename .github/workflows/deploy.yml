@@ -19,14 +19,39 @@ jobs:
   deploy:
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      # Packages are installed here because the server runs out of memory doing it
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0  # Same version the server uses below
+
+      - name: Build production packages
+        run: |
+          npm ci --omit=dev
+          tar -czf node_modules.tgz node_modules
+
+      - name: Copy packages to the server
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: node_modules.tgz
+          target: /root/codi-api-release
+
       - name: Deploy code to DigitalOcean Droplet
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: root
           key: ${{ secrets.DEPLOY_SSH_KEY }}
-          command_timeout: 20m  # Installing takes ~3 min, and a rollback installs again
+          command_timeout: 10m
           script: |
             set -e  # Stop at the first error instead of restarting old code
             cd /root/codi-api
@@ -53,10 +78,15 @@ jobs:
             git diff > /root/codi-api-local-changes.patch
             git checkout -- package-lock.json
 
-            # Install exactly what the lockfile says, restart, and wait for the API
-            release() {
-              npm ci || return 1
-              pm2 restart codi-api --update-env || return 1  # Picks up the Node in PATH
+            # Unpack next to the live packages, so the API keeps running meanwhile
+            RELEASE=/root/codi-api-release
+            rm -rf "$RELEASE/node_modules" "$RELEASE/previous"
+            mkdir "$RELEASE/previous"
+            tar -xzf "$RELEASE/node_modules.tgz" -C "$RELEASE"
+
+            # Restart with the Node in PATH and wait for the API to be healthy
+            restart() {
+              pm2 restart codi-api --update-env || return 1
               for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
                 sleep 5
                 if curl -fsS -m 10 https://api.bite-size.mx/v2/health; then echo; return 0; fi
@@ -65,14 +95,19 @@ jobs:
             }
 
             git pull --ff-only origin main
-            if release; then
+            if [ -d node_modules ]; then mv node_modules "$RELEASE/previous/"; fi
+            mv "$RELEASE/node_modules" .
+
+            if restart; then
               pm2 save  # Keep this Node version after a server reboot
               echo "Deployment successful! Running $(git rev-parse --short HEAD)"
             else
               echo "Deployment failed, rolling back to $PREVIOUS"
               pm2 logs codi-api --lines 40 --nostream || true
               git reset --keep "$PREVIOUS"
+              rm -rf node_modules
+              mv "$RELEASE/previous/node_modules" .
               export PATH=$SYSTEM_PATH  # The old version ran on the server's Node
-              release && echo "Rolled back"
+              restart && echo "Rolled back"
               exit 1
             fi
