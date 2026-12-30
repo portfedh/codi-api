@@ -36,7 +36,7 @@
     "moment-timezone": "^0.6.6",
     "morgan": "^1.12.1",
     "node-cache": "^5.1.2",
-    "node-forge": "^1.5.0",
+    "node-forge": "^1.6.0",
     "qrcode": "^1.5.4",
     "rotating-file-stream": "^4.0.0",
     "sanitize-html": "^2.19.0",
